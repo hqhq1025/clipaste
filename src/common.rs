@@ -353,8 +353,9 @@ pub fn image_file_to_png(path: &std::path::Path) -> Option<Vec<u8>> {
     match ext.as_str() {
         "png" => Some(bytes), // already PNG — pass through unchanged
         "tif" | "tiff" => tiff_to_png(&bytes),
-        "bmp" => {
-            let img = image::load_from_memory_with_format(&bytes, ImageFormat::Bmp).ok()?;
+        "bmp" | "jpg" | "jpeg" => {
+            let format = if ext == "bmp" { ImageFormat::Bmp } else { ImageFormat::Jpeg };
+            let img = image::load_from_memory_with_format(&bytes, format).ok()?;
             let rgba = img.to_rgba8();
             let mut buf = Vec::new();
             PngEncoder::new(Cursor::new(&mut buf))
