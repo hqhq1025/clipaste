@@ -129,13 +129,30 @@ fn image_file_url_on_clipboard(pb: &NSPasteboard) -> Option<std::path::PathBuf> 
         Some(rest) => percent_decode(rest.trim_start_matches(|c| c != '/')),
         None => raw.to_string(),
     };
+    // Finder's Copy puts a file *reference* URL (file:///.file/id=...) on the
+    // pasteboard, which has no extension. Resolve it to the real path.
+    let path = if path.starts_with("/.file/id=") {
+        resolve_file_reference(raw)?
+    } else {
+        path
+    };
     let pb_path = std::path::PathBuf::from(path);
     let ext = pb_path.extension()?.to_str()?.to_lowercase();
-    let is_supported_image = matches!(ext.as_str(), "png" | "tif" | "tiff" | "bmp");
+    let is_supported_image = matches!(ext.as_str(), "png" | "tif" | "tiff" | "bmp" | "jpg" | "jpeg");
     if is_supported_image && pb_path.is_file() {
         Some(pb_path)
     } else {
         None
+    }
+}
+
+/// Resolve a `file:///.file/id=...` reference URL to a POSIX path.
+#[allow(unused_unsafe)]
+fn resolve_file_reference(raw: &str) -> Option<String> {
+    unsafe {
+        let url = NSURL::URLWithString(&NSString::from_str(raw))?;
+        let resolved = url.filePathURL()?;
+        Some(resolved.path()?.to_string())
     }
 }
 
@@ -373,6 +390,24 @@ pub fn run(latest: common::LatestImage, server_only: bool) {
 mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
+
+    #[test]
+    #[allow(unused_unsafe)]
+    fn finder_file_reference_url_resolves_to_image_path() {
+        let path = std::env::temp_dir().join(format!("clipaste-ref-{}.png", std::process::id()));
+        std::fs::write(&path, b"x").unwrap();
+        let raw = unsafe {
+            let url = NSURL::fileURLWithPath(&NSString::from_str(path.to_str().unwrap()));
+            let reference = url.fileReferenceURL().unwrap();
+            reference.absoluteString().unwrap().to_string()
+        };
+        assert!(raw.starts_with("file:///.file/id="), "{raw}");
+        let pb = NSPasteboard::pasteboardWithUniqueName();
+        pb.setString_forType(&NSString::from_str(&raw), &file_url_type());
+        let got = image_file_url_on_clipboard(&pb).expect("reference URL not resolved");
+        assert_eq!(got.canonicalize().unwrap(), path.canonicalize().unwrap());
+        let _ = std::fs::remove_file(&path);
+    }
 
     fn image_board() -> Retained<NSPasteboard> {
         let pb = NSPasteboard::pasteboardWithUniqueName();

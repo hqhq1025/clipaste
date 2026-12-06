@@ -7,7 +7,7 @@ license = "MIT"
 repository = "https://github.com/hqhq1025/clipaste"
 
 [dependencies]
-image = { version = "0.25", default-features = false, features = ["tiff", "png", "bmp"] }
+image = { version = "0.25", default-features = false, features = ["tiff", "png", "bmp", "jpeg"] }
 sha2 = "0.10.9"
 
 [target.'cfg(target_os = "linux")'.dependencies]
